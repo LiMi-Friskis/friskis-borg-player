@@ -495,3 +495,15 @@ select.borginput{
 .finish-confirm-box h2{margin:0 0 14px;font-size:26px}
 .finish-confirm-box p{color:#b9c2c8;margin:0 0 24px}
 .finish-confirm-box .actions{gap:12px}
+
+/* Beta 1.03 terrain display: opt-in, existing bar profiles unchanged */
+.terrain-container{position:relative;overflow:hidden;display:block}
+.terrain-svg{display:block;width:100%;height:100%;min-height:0;overflow:visible}
+.terrain-playhead{position:absolute;top:0;bottom:0;width:2px;background:white;pointer-events:none}
+.liveProfile:has(.terrain-svg),.dash-profile:has(.terrain-svg){position:relative;overflow:hidden}
+.liveProfile .terrain-svg,.dash-profile .terrain-svg{position:absolute;inset:0;width:100%;height:100%}
+.liveProfile:has(.terrain-svg) .marker,.dash-profile:has(.terrain-svg) .marker{z-index:2}
+.terrain-container.mini{height:72px}
+.terrain-container.editor-profile{height:155px}
+.live:has(.terrain-svg) .borgBig{font-size:clamp(26px,3.4vw,52px)}
+.dashboard:has(.terrain-svg) .ring-borg{font-size:clamp(15px,2vw,28px)}
