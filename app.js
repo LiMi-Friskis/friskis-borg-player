@@ -29,8 +29,8 @@ const sec=t=>{let [m,s]=String(t).split(':').map(Number);return (m||0)*60+(s||0)
 const fmt=s=>`${Math.floor(Math.max(0,s)/60)}:${String(Math.max(0,s)%60).padStart(2,'0')}`;
 function color(b){b=+b;if(b<=9)return'#7DD3FC';if(b<=12)return'#2563EB';if(b<=14)return'#22C55E';if(b<=17)return'#FACC15';if(b<=19)return'#EF4444';return'#5B0A0A'}
 function total(p){return p.parts.reduce((a,x)=>a+sec(x.time),0)}
-function setBrand(title='FRISKIS TRAINING PLAYER',sub='BETA 1.02.2'){brandTitle.textContent=title;brandSub.innerHTML=sub;brandSub.style.display=sub?'block':'none'}
-function setAppBrand(){setBrand('FRISKIS TRAINING PLAYER','BETA 1.02.2')}
+function setBrand(title='FRISKIS TRAINING PLAYER',sub='BETA 1.03'){brandTitle.textContent=title;brandSub.innerHTML=sub;brandSub.style.display=sub?'block':'none'}
+function setAppBrand(){setBrand('FRISKIS TRAINING PLAYER','BETA 1.03')}
 function setHomeButton(show=true){homeBtn.style.display=show?'inline-block':'none'}
 function cache(){localStorage.setItem(KEY,JSON.stringify(passes))}
 function loadCache(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return[]}}
@@ -239,10 +239,70 @@ let musicSelectedFiles=[];
 function showMusicImport(){
   if(!auth){login();return}
   if(!isSuper()){alert('Filimport kräver Super User.');return}
-  stop();setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.02');setHomeButton(true);musicImportDraft=null;musicSelectedFiles=[];
+  stop();setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03');setHomeButton(true);musicImportDraft=null;musicSelectedFiles=[];
   app.innerHTML=`${userTools()}<div class="music-import-shell"><div class="music-step">1 AV 3 · FILER</div><h1>Skapa pass från fil</h1><p class="muted">Importera träningsscheman eller musiklistor som PDF, PNG, JPG eller WEBP. Sidnummer används för att sortera schemat.</p>
   <div class="music-upload-card"><label class="music-drop" id="musicDropZone" for="musicScreenshots" ondragenter="musicDragEnter(event)" ondragover="musicDragOver(event)" ondragleave="musicDragLeave(event)" ondrop="musicDrop(event)"><b>📄 Dra filer hit eller klicka för att välja</b><span>PDF, PNG, JPG, WEBP · högst 10 filer</span></label><input id="musicScreenshots" class="sr-only" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple onchange="setMusicFiles(this.files)"><div id="musicFilePreview" class="music-file-preview"></div></div>
+  <div class="music-upload-card"><h3>Terrängpass från två underlag</h3><p class="muted">Har du en separat musiklista och ett handskrivet schema? Använd kombinerad import för att matcha dem låt för låt.</p><button onclick="showCombinedTerrainImport()">KOMBINERA MUSIKLISTA + TRÄNINGSSCHEMA</button></div>
   <div class="actions"><button class="primary" id="analyzeMusicBtn" onclick="analyzeMusicScreenshots()">ANALYSERA FILER</button><button onclick="list()">AVBRYT</button></div><div class="muted music-privacy">Filerna skickas för AI-analys men sparas inte som filer i Training Player.</div></div>`;
+}
+let combinedMusicFiles=[],combinedScheduleFiles=[];
+function showCombinedTerrainImport(){
+ if(!isSuper())return;
+ setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03');setHomeButton(true);
+ app.innerHTML=`${userTools()}<div class="music-import-shell"><div class="music-step">TERRÄNGPASS · TVÅ UNDERLAG</div><h1>Kombinera musik och träningsschema</h1><p class="muted">En låt motsvarar ett intervall. Låtarnas tider gäller; schemat ger moment och föreslagen intensitet. Granska alltid AI-tolkningen.</p><div class="music-upload-card"><label><b>1. Musiklista (PDF eller bild)</b></label><input type="file" accept="application/pdf,image/*" multiple onchange="combinedMusicFiles=[...this.files]"></div><div class="music-upload-card"><label><b>2. Träningsschema (PDF eller bild)</b></label><input type="file" accept="application/pdf,image/*" multiple onchange="combinedScheduleFiles=[...this.files]"><p class="muted">Handskrivna scheman utan tydliga tabeller kan behöva kompletteras manuellt.</p></div><div class="actions"><button class="primary" id="combinedAnalyze" onclick="analyzeCombinedTerrain()">ANALYSERA OCH MATCHA</button><button onclick="showMusicImport()">TILLBAKA</button></div></div>`;
+}
+function terrainSuggestedBorg(row,previous=12){
+ const direct=scheduleMidpoint(row?.borg);if(direct!=null)return Math.max(6,Math.min(20,direct));
+ const t=[row?.moment,row?.description,row?.instruction].filter(Boolean).join(' ').toLowerCase();
+ if(/nedvarv|återhämt|vila|uppvärm|lätt|lätta|nedför/.test(t))return /nedvarv|vila/.test(t)?9:11;
+ if(/brant|mycket tung|sprint|max/.test(t))return 18;
+ if(/tung|backe|uppför|motstånd/.test(t))return 16;
+ if(/öka|kadens|tempo|snabb/.test(t))return 14;
+ return previous;
+}
+async function combinedUploads(files,importMode){
+ if(!files.length||files.length>10||files.some(f=>!validMusicImageFile(f)||f.size>10*1024*1024))throw Error('Välj 1–10 PDF- eller bildfiler, högst 10 MB per fil.');
+ const uploads=[];for(const f of files)uploads.push({name:f.name,data_url:f.type==='application/pdf'||/\.pdf$/i.test(f.name)?await fileAsDataUrl(f):await optimizedImageDataUrl(f)});
+ return musicImportEdge({files:uploads,title_hint:'',import_mode:importMode});
+}
+async function analyzeCombinedTerrain(){
+ const btn=document.querySelector('#combinedAnalyze');if(!combinedMusicFiles.length||!combinedScheduleFiles.length){alert('Välj både musiklista och träningsschema.');return}
+ btn.disabled=true;btn.textContent='ANALYSERAR…';
+ try{
+  const music=await combinedUploads(combinedMusicFiles,'terrain_music');
+  const tracks=(music.items||[]).filter(x=>x.type==='track');
+  if(!tracks.length)throw Error('Kunde inte identifiera låtar i musiklistan.');
+  let schedule=null,warning='';
+  try{schedule=await combinedUploads(combinedScheduleFiles,'terrain_notes')}catch(e){warning='Schemat kunde inte tolkas automatiskt: '+e.message}
+  const rows=schedule?.schedule_rows||[];
+  if(!rows.length)warning=warning||'Det handskrivna schemat gav inga träningsmoment. Kontrollera bilderna och fyll i manuellt.';
+  const numbers=tracks.map(x=>Number(x.track_number));
+  const hasNumbers=tracks.every(x=>Number.isInteger(Number(x.track_number))&&Number(x.track_number)>0);
+  const uniqueNumbers=hasNumbers&&new Set(numbers).size===numbers.length;
+  const rowNumbers=rows.map(r=>Number(r.row_number));
+  const numberedRows=rows.every(r=>Number.isInteger(Number(r.row_number))&&Number(r.row_number)>0);
+  const rowByNumber=new Map(numberedRows?rows.map(r=>[Number(r.row_number),r]):[]);
+  const warnings=[...(music.warnings||[])];
+  if(!uniqueNumbers)warnings.push('Låtnumreringen är ofullständig eller innehåller dubbletter. Kontrollera ordningen.');
+  if(rows.length!==tracks.length)warnings.push(`Antal låtar (${tracks.length}) skiljer sig från antal träningsmoment (${rows.length}).`);
+  if(!numberedRows&&rows.length)warnings.push('Alla träningsmoment saknar läsbara nummer. Matchning sker efter ordning.');
+  let previous=12,unmatched=0,unreadable=0;
+  const items=tracks.map((x,i)=>{
+   const row=numberedRows&&uniqueNumbers?rowByNumber.get(Number(x.track_number)):rows[i];
+   if(!row)unmatched++;
+   const rawMoment=String(row?.moment||row?.description||'').trim();
+   const direct=scheduleMidpoint(row?.borg);
+   const inferred=!!rawMoment&&/(nedvarv|återhämt|vila|uppvärm|lätt|lätta|nedför|brant|tung|sprint|max|backe|uppför|motstånd|öka|kadens|tempo|snabb|raksträcka)/i.test(rawMoment);
+   if(row&&!rawMoment&&direct==null)unreadable++;
+   const borg=direct!=null?Math.max(6,Math.min(20,direct)):inferred?terrainSuggestedBorg(row,previous):null;
+   if(borg!=null)previous=borg;
+   return {...x,_id:crypto.randomUUID(),terrainBorg:borg,terrainMoment:rawMoment,terrainNeedsReview:borg==null||!row,order:i+1};
+  });
+  if(unmatched)warnings.push(`${unmatched} låtar saknar matchande träningsmoment.`);
+  if(unreadable)warnings.push(`${unreadable} schemarader saknar tolkbar instruktion.`);
+  musicImportDraft={title:music.source_title||'Terrängpass',items,terrainMode:true,combinedMode:true,combinedWarning:[warning,...warnings].filter(Boolean).join(' '),combinedScheduleCount:rows.length,deduplicated_count:music.deduplicated_count||0,screenshot_count:combinedMusicFiles.length};
+  showMusicImportPreview();
+ }catch(e){alert('Kombinerad import misslyckades: '+e.message);btn.disabled=false;btn.textContent='ANALYSERA OCH MATCHA'}
 }
 function validMusicImageFile(f){return f&&(/^(image\/(png|jpeg|webp)|application\/pdf)$/i.test(f.type)||/\.pdf$/i.test(f.name))}
 function setMusicFiles(files){const incoming=[...(files||[])];if(!incoming.length)return;
@@ -321,7 +381,7 @@ function chooseScheduleIntensity(){
  const ftp=d.rows.some(r=>r.ftp_percent!=null&&r.ftp_percent!=='');
  if(!borg&&!ftp){alert('Inga Borg- eller FTP-värden hittades. Kontrollera underlaget.');return}
  if(borg&&ftp){
-  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.02');setHomeButton(true);
+  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03');setHomeButton(true);
   app.innerHTML=`<div class="music-import-shell" style="max-width:680px;margin:8vh auto"><div class="music-step">VÄLJ INTENSITETSMODELL</div><h1>Borg och FTP har upptäckts</h1><p class="muted">Vilken intensitetsmodell vill du använda för det importerade passet?</p><div class="actions"><button class="primary" onclick="openImportedSchedule('borg')">BORG (6–20)</button><button class="primary" onclick="openImportedSchedule('ftp')">% FTP</button><button onclick="showMusicImport()">AVBRYT</button></div></div>`;
  }else openImportedSchedule(borg?'borg':'ftp');
 }
@@ -356,12 +416,36 @@ function ftpIntensityCode(value,modelId){
 function musicPreviewRow(x,i){
   return `<tr data-music-row="${i}"><td class="music-order">${i+1}</td><td><select onchange="musicImportDraft.items[${i}].type=this.value;showMusicImportPreview()"><option value="track" ${x.type==='track'?'selected':''}>Låt</option><option value="pause" ${x.type==='pause'?'selected':''}>PAUSE</option></select></td><td>${x.type==='track'?`<input value="${escAttr(x.artist||'')}" oninput="musicImportDraft.items[${i}].artist=this.value">`:''}</td><td>${x.type==='track'?`<input value="${escAttr(x.title||'')}" oninput="musicImportDraft.items[${i}].title=this.value">`:'<b>PAUSE</b>'}</td><td><input class="music-time-input" value="${musicDurationText(x.duration_sec)}" onblur="musicImportDraft.items[${i}].duration_sec=parseMusicDuration(this.value);this.value=musicDurationText(musicImportDraft.items[${i}].duration_sec);refreshMusicStats()"></td><td>${x.confidence!=null&&x.confidence<.8?'<span class="music-review">Kontrollera</span>':'<span class="music-ok">OK</span>'}</td><td><button class="iconbtn small danger" onclick="removeMusicItem(${i})">×</button></td></tr>`;
 }
+function setTerrainMusicMode(checked){
+ if(!musicImportDraft)return;
+ musicImportDraft.terrainMode=!!checked;
+ showMusicImportPreview();
+}
+function createTerrainDraftFromMusic(){
+ if(musicImportDraft?.combinedMode&&musicImportDraft.items.some(x=>x.type==='track'&&(x.terrainBorg==null||!String(x.terrainMoment||'').trim()))){alert('Komplettera Borg och moment för alla låtar innan du öppnar passet i editorn.');return;}
+ if(!isSuper()||!musicImportDraft)return;
+ const items=musicImportDraft.items.filter(x=>x.type==='track');
+ if(!items.length||items.some(x=>!(+x.duration_sec>0))){alert('Alla låtar måste ha giltiga tider.');return}
+ const model=registries.models.find(x=>x.code==='borg');
+ if(!model){alert('Borg-modellen saknas i registret.');return}
+ const spin=registries.activities.find(x=>x.code==='spinning')||registries.activities[0];
+ const allowed=registries.values.filter(v=>v.intensity_model_id===model.id&&v.is_active!==false&&v.numeric_value!=null).map(v=>+v.numeric_value);
+ const parts=items.map((x,i)=>{
+  const raw=Number(x.terrainBorg??12),borg=allowed.length?allowed.reduce((best,n)=>Math.abs(n-raw)<Math.abs(best-raw)?n:best,allowed[0]):Math.max(6,Math.min(20,raw));
+  const label=musicTrackDescription(x);
+  return {id:Date.now()+i+Math.random(),time:fmt(+x.duration_sec),borg,intensity:'',moment:String(x.terrainMoment||'').trim(),instruction:label,presentation_mode:'terrain',music_labels:[label],music_refs:[]};
+ });
+ active={i:null,p:{id:null,name:musicImportDraft.title||'Terrängpass',parts,owner_id:auth.user.id,visibility:'private',activity_type_id:spin?.id||null,intensity_model_id:model.id,remote:false}};
+ musicImportDraft=null;setAppBrand();setHomeButton(true);drawEdit();
+}
 function showMusicImportPreview(){
   if(!musicImportDraft){showMusicImport();return}
-  setBrand('FRISKIS TRAINING PLAYER','MUSIC IMPORT v0.1');setHomeButton(true);const c=musicCounts(musicImportDraft.items);
+  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03');setHomeButton(true);const c=musicCounts(musicImportDraft.items);
   app.innerHTML=`${userTools()}<div class="music-import-shell wide"><div class="music-step">2 AV 3 · GRANSKA</div><div class="toprow"><div><h1>${escAttr(musicImportDraft.title)}</h1><div class="muted">Kontrollera AI-tolkningen innan passet skapas.${musicImportDraft.deduplicated_count?` · ${musicImportDraft.deduplicated_count} överlappande poster togs bort.`:''}</div></div><div id="musicStats" class="music-stats"><b>${c.tracks} låtar</b><span>${c.pauses} pauser</span><span>${fmt(c.total)}</span></div></div>
-  <div class="music-preview-table"><table class="admin-table"><thead><tr><th>#</th><th>Typ</th><th>Artist</th><th>Titel</th><th>Tid</th><th>Status</th><th></th></tr></thead><tbody>${musicImportDraft.items.map(musicPreviewRow).join('')}</tbody></table></div>
-  <div class="music-preview-actions"><button onclick="addMusicItem('track')">+ LÅT</button><button onclick="addMusicItem('pause')">+ PAUSE</button><span class="spacer"></span><button onclick="showMusicImport()">TILLBAKA</button><button class="primary" onclick="createPassFromMusic()">SKAPA PASS</button></div></div>`;
+  ${musicImportDraft.combinedMode?`<p class="muted"><b>Matchning:</b> ${musicImportDraft.items.length} låtar · ${musicImportDraft.combinedScheduleCount} schemarader. ${escAttr(musicImportDraft.combinedWarning||"Borg-värden utan angiven siffra är förslag, inte uppmätta värden.")}</p>`:""}
+  <label class="music-terrain-choice"><input type="checkbox" ${musicImportDraft.terrainMode?'checked':''} onchange="setTerrainMusicMode(this.checked)"> En låt per intervall – skapa Terrängprofil (Borg)</label>
+  ${musicImportDraft.terrainMode?`<p class="muted">Fyll i eller justera Borg och terrängmoment för varje låt. Låttiderna blir intervalltider. Passet öppnas i editorn utan att sparas.</p><div class="music-preview-table"><table class="admin-table"><thead><tr><th>#</th><th>Låt</th><th>Tid</th><th>Borg</th><th>Terräng / moment</th></tr></thead><tbody>${musicImportDraft.items.filter(x=>x.type==='track').map((x,i)=>`<tr><td>${i+1}</td><td>${escAttr(musicTrackDescription(x))}</td><td>${musicDurationText(x.duration_sec)}</td><td><input type="number" min="6" max="20" style="width:75px" value="${x.terrainBorg==null?'':Number(x.terrainBorg)}" onchange="musicImportDraft.items.find(y=>y._id==='${x._id}').terrainBorg=this.value===''?null:Math.max(6,Math.min(20,Number(this.value)));"></td><td><input placeholder="T.ex. Raksträcka, Backe – sittande" value="${escAttr(x.terrainMoment||'')}" oninput="musicImportDraft.items.find(y=>y._id==='${x._id}').terrainMoment=this.value"></td></tr>`).join('')}</tbody></table></div>`:`<div class="music-preview-table"><table class="admin-table"><thead><tr><th>#</th><th>Typ</th><th>Artist</th><th>Titel</th><th>Tid</th><th>Status</th><th></th></tr></thead><tbody>${musicImportDraft.items.map(musicPreviewRow).join('')}</tbody></table></div>`}
+  <div class="music-preview-actions"><button onclick="addMusicItem('track')">+ LÅT</button><button onclick="addMusicItem('pause')">+ PAUSE</button><span class="spacer"></span><button onclick="showMusicImport()">TILLBAKA</button><button class="primary" onclick="${musicImportDraft.terrainMode?'createTerrainDraftFromMusic()':'createPassFromMusic()'}">${musicImportDraft.terrainMode?'ÖPPNA I EDITORN':'SKAPA PASS'}</button></div></div>`;
 }
 function refreshMusicStats(){const el=document.querySelector('#musicStats');if(!el)return;const c=musicCounts(musicImportDraft.items);el.innerHTML=`<b>${c.tracks} låtar</b><span>${c.pauses} pauser</span><span>${fmt(c.total)}</span>`}
 function removeMusicItem(i){musicImportDraft.items.splice(i,1);showMusicImportPreview()}
@@ -447,7 +531,7 @@ async function updateAutoProSetting(input){
   finally{input.disabled=false}
 }
 function saveSettings(){localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}
-function showHelp(){setAppBrand();setHomeButton(true);app.innerHTML=`<div class="helpbox"><h1>Friskis Training Player</h1><p><b>Beta 1.02.2</b></p><p>Skapa, redigera och kör träningspass med valbar aktivitet och intensitetsmodell. Borg använder exakta nivåer och FTP zoner i % FTP.</p><p class="muted">Admin och Super User kan under Registervård administrera aktiviteter, intensitetsmodeller, intensitetsvärden, moment och beskrivningsförslag.</p><p class="muted">Publika pass kan köras utan inloggning. Inloggning krävs för att skapa eller redigera pass.</p><h3>Om</h3><p>Utvecklad av LiMi Equus AB</p><div class="copyright">© 2026 LiMi Equus AB. Alla rättigheter förbehållna.</div><div class="actions"><button class="primary" onclick="list()">MINA PASS</button></div></div>`}
+function showHelp(){setAppBrand();setHomeButton(true);app.innerHTML=`<div class="helpbox"><h1>Friskis Training Player</h1><p><b>Beta 1.03</b></p><p>Skapa, redigera och kör träningspass med valbar aktivitet och intensitetsmodell. Borg använder exakta nivåer och FTP zoner i % FTP.</p><p class="muted">Admin och Super User kan under Registervård administrera aktiviteter, intensitetsmodeller, intensitetsvärden, moment och beskrivningsförslag.</p><p class="muted">Publika pass kan köras utan inloggning. Inloggning krävs för att skapa eller redigera pass.</p><h3>Om</h3><p>Utvecklad av LiMi Equus AB</p><div class="copyright">© 2026 LiMi Equus AB. Alla rättigheter förbehållna.</div><div class="actions"><button class="primary" onclick="list()">MINA PASS</button></div></div>`}
 
 function fmtDateTime(value){
   if(!value)return '—';
@@ -600,11 +684,67 @@ function renderModelsRegister(){
       <td><input data-f="unit_label" value="${escAttr(r.unit_label||'')}"></td>
       <td><input data-f="sort_order" type="number" value="${+r.sort_order||0}"></td>
       <td><span class="status ${r.is_active?'active':'inactive'}">${r.is_active?'Aktiv':'Inaktiv'}</span></td>
-      <td><div class="reg-actions">${registerRowActions('models',r.id,!!r.is_active)}<button class="smallbtn value-button ${activeIntensityModelId===r.id?'selected':''}" onclick="activeIntensityModelId='${r.id}';renderRegisterPane()">Värden</button></div></td>
+      <td><div class="reg-actions">${registerRowActions('models',r.id,!!r.is_active)}${isSuper()?`<button class="smallbtn" onclick="copyIntensityModel('${r.id}')">Kopiera</button>`:''}<button class="smallbtn value-button ${activeIntensityModelId===r.id?'selected':''}" onclick="activeIntensityModelId='${r.id}';renderRegisterPane()">Värden</button></div></td>
     </tr>`).join('')}
     </tbody></table></div>
     ${activeIntensityModelId?renderIntensityValues(activeIntensityModelId):''}
   </div>`;
+}
+
+// Beta 1.03: copy model and values as an unsaved draft; nothing is written until Save.
+let intensityCopyDraft=null;
+function copyIntensityModel(id){
+ if(!isSuper())return;
+ const source=registries.models.find(m=>m.id===id);if(!source)return;
+ const baseCode=safeCode(source.code||source.name)||'modell';
+ let code=baseCode+'_kopia',n=2;
+ while(registries.models.some(m=>m.code===code)){code=baseCode+'_kopia_'+n++;}
+ intensityCopyDraft={sourceId:id,name:(source.name||'Modell')+' – kopia',code,value_mode:source.value_mode||'exact',unit_label:source.unit_label||'',is_active:source.is_active!==false,sort_order:Math.max(0,...registries.models.map(m=>+m.sort_order||0))+10,values:registries.values.filter(v=>v.intensity_model_id===id).sort(regSort).map(v=>({label:v.label||'',code:v.code||'',numeric_value:v.numeric_value,min_value:v.min_value,max_value:v.max_value,description:v.description||'',color_hex:v.color_hex||'#888888',text_color_hex:v.text_color_hex||'#ffffff',sort_order:v.sort_order||0,is_active:v.is_active!==false}))};
+ renderIntensityCopyDraft();
+}
+function closeIntensityCopyDraft(){intensityCopyDraft=null;document.querySelector('#intensityCopyOverlay')?.remove()}
+function renderIntensityCopyDraft(){
+ const d=intensityCopyDraft;if(!d)return;
+ document.querySelector('#intensityCopyOverlay')?.remove();
+ const overlay=document.createElement('div');overlay.id='intensityCopyOverlay';
+ overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.84);z-index:99999;overflow:auto;padding:22px;box-sizing:border-box';
+ overlay.innerHTML=`<div class="adminbox register-box" style="max-width:1100px;margin:0 auto;padding:22px"><h2>Kopiera intensitetsmodell</h2><p class="muted">Kopian skapas först när du klickar på SPARA KOPIA. Originalet ändras inte.</p>
+ <div class="meta-grid"><div class="field"><label>Namn</label><input data-copy="name" value="${escAttr(d.name)}"></div><div class="field"><label>Kod</label><input data-copy="code" value="${escAttr(d.code)}"></div><div class="field"><label>Typ</label><select data-copy="value_mode"><option value="exact" ${d.value_mode==='exact'?'selected':''}>Exakt</option><option value="zone" ${d.value_mode==='zone'?'selected':''}>Zon</option><option value="range" ${d.value_mode==='range'?'selected':''}>Intervall</option></select></div><div class="field"><label>Enhet</label><input data-copy="unit_label" value="${escAttr(d.unit_label)}"></div></div>
+ <div style="overflow-x:auto;margin-top:18px"><table class="admin-table register-table"><thead><tr><th>Etikett</th><th>Kod</th><th>Värde</th><th>Från</th><th>Till</th><th>Beskrivning</th><th>Färg</th><th>Textfärg</th><th>Ordning</th></tr></thead><tbody>${d.values.map((v,i)=>`<tr data-copy-value="${i}">${['label','code','numeric_value','min_value','max_value','description','color_hex','text_color_hex','sort_order'].map(f=>`<td><input data-cf="${f}" ${['numeric_value','min_value','max_value','sort_order'].includes(f)?'type="number" step="any"':''} value="${escAttr(v[f]??'')}" style="min-width:${f==='description'?'135':'65'}px"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+ <div class="actions" style="margin-top:20px"><button class="primary" id="saveIntensityCopyBtn" onclick="saveIntensityCopyDraft()">SPARA KOPIA</button><button onclick="closeIntensityCopyDraft()">AVBRYT</button></div></div>`;
+ document.body.appendChild(overlay);
+}
+async function saveIntensityCopyDraft(){
+ if(!isSuper()||!intensityCopyDraft)return;
+ const overlay=document.querySelector('#intensityCopyOverlay');if(!overlay)return;
+ const d=intensityCopyDraft;
+ const field=f=>overlay.querySelector(`[data-copy="${f}"]`)?.value?.trim()||'';
+ const name=field('name'),code=safeCode(field('code')),value_mode=field('value_mode'),unit_label=field('unit_label');
+ if(!name||!code){alert('Ange både namn och kod.');return}
+ if(registries.models.some(m=>m.code===code)){alert('Koden används redan. Välj en unik kod.');return}
+ const values=[...overlay.querySelectorAll('[data-copy-value]')].map((tr,i)=>{
+  const v={...d.values[i]};
+  for(const f of ['label','code','numeric_value','min_value','max_value','description','color_hex','text_color_hex','sort_order']){
+   const raw=tr.querySelector(`[data-cf="${f}"]`)?.value??'';
+   v[f]=['numeric_value','min_value','max_value','sort_order'].includes(f)?(raw.trim()===''?null:Number(raw)):raw.trim();
+  }
+  return v;
+ });
+ if(values.some(v=>!v.label||!v.code)){alert('Alla nivåer behöver etikett och kod.');return}
+ const btn=overlay.querySelector('#saveIntensityCopyBtn');btn.disabled=true;btn.textContent='SPARAR…';
+ let createdId=null;
+ try{
+  const inserted=await api('intensity_models',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({name,code,value_mode,unit_label,is_active:d.is_active,sort_order:d.sort_order})});
+  createdId=inserted?.[0]?.id;
+  if(!createdId)throw Error('Modellen skapades men inget ID returnerades. Kontrollera Supabase.');
+  if(values.length){await api('intensity_values',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(values.map(v=>({...v,intensity_model_id:createdId})))});}
+  closeIntensityCopyDraft();await loadRegistries();activeIntensityModelId=createdId;renderRegisterPane();
+ }catch(e){
+  // Avoid an incomplete model if copying the values fails. Never touch the source model.
+  if(createdId){try{await api('intensity_models?id=eq.'+encodeURIComponent(createdId),{method:'DELETE',headers:{Prefer:'return=minimal'}})}catch(_){alert('En ofullständig kopia kan finnas i registret. Kontrollera innan du försöker igen.')}}
+  alert('Kunde inte spara kopian: '+e.message);
+  if(btn){btn.disabled=false;btn.textContent='SPARA KOPIA'}
+ }
 }
 
 function renderIntensityValues(modelId){
@@ -780,15 +920,25 @@ async function deleteRemote(p){
 
 function intensityModel(p){return registries.models.find(x=>x.id===p.intensity_model_id)}
 function intensityValues(p){return registries.values.filter(v=>v.intensity_model_id===p.intensity_model_id&&v.is_active!==false).sort(regSort)}
+// A Borg-compatible model is defined by its exact numeric scale, not by its code/name.
+// This also supports copied models (e.g. Soft) with custom colours.
+function isBorgScale(p){
+ const m=intensityModel(p);
+ if(!m)return true;
+ if(m.value_mode!=='exact')return false;
+ const vals=intensityValues(p);
+ const numbers=new Set(vals.map(v=>Number(v.numeric_value)).filter(Number.isFinite));
+ return numbers.size===15 && Array.from({length:15},(_,i)=>i+6).every(n=>numbers.has(n));
+}
 function intensityValue(p,part){
   const model=intensityModel(p);
-  if(!model||model.code==='borg') return intensityValues(p).find(v=>+v.numeric_value===+part.borg)||null;
+  if(isBorgScale(p)) return intensityValues(p).find(v=>+v.numeric_value===+part.borg)||null;
   const vals=intensityValues(p);
   return vals.find(v=>v.code===part.intensity||v.id===part.intensity||v.label===part.intensity)||vals[0]||null;
 }
 function intensityLabel(p,part){
   const model=intensityModel(p);
-  if(!model||model.code==='borg')return String(part.borg??'');
+  if(isBorgScale(p))return String(part.borg??'');
   const v=intensityValue(p,part); if(!v)return part.intensity||'—';
   const unit=model.unit_label||'';
   let range='';
@@ -797,9 +947,9 @@ function intensityLabel(p,part){
   else if(v.min_value!=null)range=`>${v.min_value} ${unit}`;
   return `${v.label}${range?' · '+range:''}`;
 }
-function intensityShort(p,part){const m=intensityModel(p);return (!m||m.code==='borg')?String(part.borg??''):intensityValue(p,part)?.label||part.intensity||'—'}
+function intensityShort(p,part){const m=intensityModel(p);return (isBorgScale(p))?String(part.borg??''):intensityValue(p,part)?.label||part.intensity||'—'}
 function intensityRange(p,part){
-  const m=intensityModel(p);if(!m||m.code==='borg')return '';
+  const m=intensityModel(p);if(isBorgScale(p))return '';
   const v=intensityValue(p,part);if(!v)return '';
   const unit=m.code==='ftp'?'%':(m.unit_label||'');
   if(v.min_value==null&&v.max_value!=null)return `≤ ${v.max_value} ${unit}`.trim();
@@ -814,9 +964,55 @@ function zoneTextClass(p,part){
   if(t.length>=7)return 'zone-medium';
   return ''
 }
-function intensityColor(p,part){const m=intensityModel(p),v=intensityValue(p,part);if(!m||m.code==='borg')return v?.color_hex||color(part.borg);return v?.color_hex||'#888888'}
-function intensityHeight(p,part){const m=intensityModel(p);if(!m||m.code==='borg')return Math.max(15,(part.borg-6)/14*100);const vals=intensityValues(p),v=intensityValue(p,part),i=Math.max(0,vals.findIndex(x=>x.id===v?.id));return vals.length?Math.max(20,((i+1)/vals.length)*100):50}
-function intensityHeading(p){const m=intensityModel(p);return (!m||m.code==='borg')?'BORG':(m.name||'INTENSITET').toUpperCase()}
+function intensityColor(p,part){const m=intensityModel(p),v=intensityValue(p,part);if(isBorgScale(p))return v?.color_hex||color(part.borg);return v?.color_hex||'#888888'}
+function intensityHeight(p,part){const m=intensityModel(p);if(isBorgScale(p))return Math.max(15,(part.borg-6)/14*100);const vals=intensityValues(p),v=intensityValue(p,part),i=Math.max(0,vals.findIndex(x=>x.id===v?.id));return vals.length?Math.max(20,((i+1)/vals.length)*100):50}
+function intensityHeading(p){const m=intensityModel(p);return (isBorgScale(p))?'BORG':(m.name||'INTENSITET').toUpperCase()}
+// Beta 1.03: presentation metadata lives in the existing parts JSON, avoiding DB migrations.
+function terrainEnabled(p){return p?.parts?.[0]?.presentation_mode==='terrain' && isBorgScale(p)}
+function setPresentationMode(value){
+ const p=active?.p;if(!p?.parts?.length)return;
+ if(value==='terrain' && !isBorgScale(p)){alert('Terrängprofil använder Borg som intensitetsmodell.');return}
+ p.parts.forEach(x=>{if(value==='terrain')x.presentation_mode='terrain';else delete x.presentation_mode});
+ drawEdit();
+}
+function terrainName(part){
+ const m=String(part?.moment||'').trim();if(m)return m;
+ const v=+part?.borg||12;return v>=17?'Brant backe':v>=14?'Uppförsbacke':'Raksträcka';
+}
+// Time-proportional SVG with Gaussian smoothing from the approved Preview 2.
+// All coordinates are derived from cumulative duration; smoothing never changes timing.
+function terrainSvg(p){
+ const parts=p?.parts||[],T=total(p)||1,W=1400,H=260,base=245;
+ if(!parts.length)return '';
+ const starts=[0];parts.forEach(x=>starts.push(starts.at(-1)+Math.max(0,sec(x.time))));
+ const levels=parts.map(x=>Math.max(6,Math.min(20,+x.borg||12)));
+ function levelAt(t){let i=starts.findIndex((v,j)=>j<parts.length&&t>=v&&t<starts[j+1]);return levels[Math.max(0,i<0?parts.length-1:i)]}
+ // Continuous smoothstep transition: no stair-stepping from discrete time samples.
+ function smooth(t){
+  const width=Math.min(70,Math.max(15,T/16));
+  let value=levels[0];
+  for(let i=1;i<levels.length;i++){
+   const z=Math.max(0,Math.min(1,(t-(starts[i]-width))/(2*width)));
+   const eased=z*z*(3-2*z);
+   value+=(levels[i]-levels[i-1])*eased;
+  }
+  return value;
+ }
+ const y=b=>Math.max(18,Math.min(base-8,211-(b-9)*17.5));
+ const pts=Array.from({length:701},(_,i)=>({x:W*i/700,y:y(smooth(T*i/700))}));
+ const line='M '+pts.map(v=>v.x.toFixed(2)+' '+v.y.toFixed(2)).join(' L ');
+ const fill=line+` L ${W} ${base} L 0 ${base} Z`;
+ // Explicit stops at segment midpoints preserve registered Borg colors.
+ const colors=parts.map(x=>intensityColor(p,x));
+ const stops=parts.map((part,i)=>`<stop offset="${(100*(starts[i]+sec(part.time)/2)/T).toFixed(3)}%" stop-color="${escAttr(colors[i])}"/>`).join('');
+ const id='terrain-'+Math.random().toString(36).slice(2,10);
+ return `<svg class="terrain-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Terrängprofil med Borg-färger"><defs><linearGradient id="${id}-line" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient></defs><path d="${fill}" fill="url(#${id}-line)" opacity=".18"/><path d="${line}" stroke="url(#${id}-line)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M0 ${base}H${W}" stroke="#a6b1b8" stroke-width="1"/><line class="terrain-marker" x1="0" x2="0" y1="10" y2="${base}" stroke="white" stroke-width="3"/></svg>`;
+}
+function profileMarkup(p,cls,position=null){
+ if(!terrainEnabled(p))return bars(p,cls);
+ const pct=Math.max(0,Math.min(100,100*(position||0)/(total(p)||1)));
+ return `<div class="${cls} terrain-container">${terrainSvg(p)}${position==null?'':`<div class="terrain-playhead" style="left:${pct}%"></div>`}</div>`;
+}
 function bars(p,cls='mini'){let T=total(p)||1;return `<div class="${cls}">${p.parts.map(x=>`<div class="bar" title="${escAttr(intensityLabel(p,x))}" style="width:${sec(x.time)/T*100}%;height:${intensityHeight(p,x)}%;background:${intensityColor(p,x)}"></div>`).join('')}</div>`}
 
 function activityName(p){return registries.activities.find(x=>x.id===p.activity_type_id)?.name||'Spinning'}
@@ -824,9 +1020,9 @@ function modelName(p){return registries.models.find(x=>x.id===p.intensity_model_
 function list(){
   statsFinish(false);stop(); setAppBrand(); setHomeButton(false);
   const legacyCount=passes.filter(p=>p.legacyLocal).length;
-  app.innerHTML=`${userTools()}<div class="toprow"><div><h1>Mina pass</h1><div class="muted">${auth?'Inloggad som '+escAttr(currentProfile?.display_name||auth.user?.email||'användare')+' · '+roleLabel(currentProfile?.role):'Publika pass kan köras utan inloggning'} <span id="syncState" class="sync"><span class="sync-dot"></span></span></div></div><div class="toprow-actions">${isSuper()?`<button onclick="showMusicImport()">📄 SKAPA PASS FRÅN FIL</button>`:''}<button class="primary" onclick="${auth?'edit()':'login()'}">+ SKAPA NYTT PASS</button></div></div>
+  app.innerHTML=`${userTools()}<div class="toprow"><div><h1>Mina pass</h1><div class="muted">${auth?'Inloggad som '+escAttr(currentProfile?.display_name||auth.user?.email||'användare')+' · '+roleLabel(currentProfile?.role):'Publika pass kan köras utan inloggning'} <span id="syncState" class="sync"><span class="sync-dot"></span></span></div></div><div class="toprow-actions">${isSuper()?`<button onclick="showMusicImport()">📄 SKAPA PASS FRÅN FIL</button>`:''}${auth?`<button class="primary" onclick="edit()">+ SKAPA NYTT PASS</button>`:''}</div></div>
   ${legacyCount?`<div class="legacy-banner"><b>${legacyCount} äldre lokalt ${legacyCount===1?'pass':'sparade pass'} hittades.</b> Flytta ${legacyCount===1?'det':'dem'} till Mina Pass så sparas ${legacyCount===1?'det':'de'} centralt som Privat.</div>`:''}
-  <div class="cards">${passes.map((p,i)=>`<div class="card"><h2>${escAttr(p.name)}</h2><div><span class="badge">${activityName(p)}</span><span class="badge">${modelName(p)}</span>${p.builtIn?`<span class="badge">Demo</span>`:`<span class="badge">${p.visibility==='private'?'🔒 Privat':'🌐 Publikt'}</span>`}${auth&&p.remote?`<span class="badge ownerbadge">👤 ${escAttr(ownerName(p))}</span>`:''}</div><div class="muted" style="margin-top:8px">${fmt(total(p))} · ${p.parts.length} delar</div>${p.legacyLocal?`<div class="pass-storage legacy"><i></i>Äldre lokalt pass · flytta till Mina Pass</div>`:p.remote?`<div class="pass-storage remote"><i></i>Centralt sparat</div>`:''}${bars(p)}
+  <div class="cards">${passes.map((p,i)=>`<div class="card"><h2>${escAttr(p.name)}</h2><div><span class="badge">${activityName(p)}</span><span class="badge">${modelName(p)}</span>${p.builtIn?`<span class="badge">Demo</span>`:`<span class="badge">${p.visibility==='private'?'🔒 Privat':'🌐 Publikt'}</span>`}${auth&&p.remote?`<span class="badge ownerbadge">👤 ${escAttr(ownerName(p))}</span>`:''}</div><div class="muted" style="margin-top:8px">${fmt(total(p))} · ${p.parts.length} delar</div>${p.legacyLocal?`<div class="pass-storage legacy"><i></i>Äldre lokalt pass · flytta till Mina Pass</div>`:p.remote?`<div class="pass-storage remote"><i></i>Centralt sparat</div>`:''}${profileMarkup(p,'mini')}
   <div class="actions"><button class="primary" onclick="run(${i})">▶ KÖR PASSET</button>${isSuper()&&p.remote&&!p.legacyLocal?`<button class="pro-button" onclick="runWithPro(${i})">📱 KÖR MED PRO</button>`:''}${p.legacyLocal?`${auth?`<button onclick="importLocalPass(${i})">SPARA SOM PRIVAT</button>`:`<button onclick="login()">LOGGA IN FÖR ATT SPARA</button>`}`:auth&&canEditPass(p)?`<button onclick="edit(${i})">REDIGERA</button><button onclick="duplicate(${i})">DUPLICERA</button><button onclick="del(${i})">RADERA</button>`:auth&&(p.remote||p.builtIn)?`<button onclick="duplicate(${i})">DUPLICERA</button>`:''}</div></div>`).join('')}</div>`;
   setSync(online?'ok':'err',online?'Centralt sparat':'Offline · visar senast synkade pass');
 }
@@ -850,14 +1046,14 @@ async function edit(i){
 }
 function escAttr(v){return String(v??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
 function drawEdit(focus=null){
-  let p=active.p; const model=registries.models.find(x=>x.id===p.intensity_model_id); const isBorg=!model||model.code==='borg';
+  let p=active.p; const model=registries.models.find(x=>x.id===p.intensity_model_id); const isBorg=isBorgScale(p);
   const pageTitle=active.i==null?'Skapa nytt pass':'Redigera pass';
   app.innerHTML=`<div class="editor-head"><div><h1>${pageTitle}</h1><div class="muted">Direktredigera tabellen. Moment och beskrivning har förslag men tillåter egen text.</div></div></div><div class="editor">
   <input class="name" id="pname" value="${escAttr(p.name)}" oninput="active.p.name=this.value">
   ${p.music_import?`<div class="music-editor-summary"><span>🎵</span><div><b>${escAttr(p.music_import.title||'Importerad musiklista')}</b><small>${p.music_import.track_count||0} låtar${p.music_import.pause_count?` · ${p.music_import.pause_count} pauser`:''} · ${fmt(p.music_import.total_sec||0)}</small></div></div>`:''}
-  <div class="meta-grid"><div class="field"><label>Aktivitet</label><select onchange="active.p.activity_type_id=this.value;drawEdit()">${registries.activities.filter(x=>x.is_active!==false).map(x=>`<option value="${x.id}" ${x.id===p.activity_type_id?'selected':''}>${x.name}</option>`).join('')}</select></div><div class="field"><label>Intensitetsmodell</label><select onchange="active.p.intensity_model_id=this.value;const v=intensityValues(active.p)[0];if(v)active.p.parts.forEach(x=>x.intensity=v.code);drawEdit()">${registries.models.filter(x=>x.is_active!==false).map(x=>`<option value="${x.id}" ${x.id===p.intensity_model_id?'selected':''}>${x.name}</option>`).join('')}</select></div>${isSuper()?`<div class="field owner-field"><label>Ägare</label><select onchange="active.p.owner_id=this.value">${profiles.filter(x=>x.is_active!==false).map(x=>`<option value="${x.user_id}" ${x.user_id===p.owner_id?'selected':''}>${escAttr(x.display_name||'Användare')} · ${roleLabel(x.role)}</option>`).join('')}</select></div>`:`<div class="field owner-field"><label>Ägare</label><div class="readonly-field">${escAttr(ownerName(p))}</div></div>`}</div>
+  <div class="meta-grid"><div class="field"><label>Aktivitet</label><select onchange="active.p.activity_type_id=this.value;drawEdit()">${registries.activities.filter(x=>x.is_active!==false).map(x=>`<option value="${x.id}" ${x.id===p.activity_type_id?'selected':''}>${x.name}</option>`).join('')}</select></div><div class="field"><label>Intensitetsmodell</label><select onchange="active.p.intensity_model_id=this.value;if(!isBorgScale(active.p))active.p.parts.forEach(x=>delete x.presentation_mode);const v=intensityValues(active.p)[0];if(v)active.p.parts.forEach(x=>x.intensity=v.code);drawEdit()">${registries.models.filter(x=>x.is_active!==false).map(x=>`<option value="${x.id}" ${x.id===p.intensity_model_id?'selected':''}>${x.name}</option>`).join('')}</select></div><div class="field"><label>Visning</label><select onchange="setPresentationMode(this.value)"><option value="bars" ${!terrainEnabled(p)?'selected':''}>Staplar (standard)</option>${isBorg?`<option value="terrain" ${terrainEnabled(p)?'selected':''}>Terrängprofil</option>`:''}</select></div>${isSuper()?`<div class="field owner-field"><label>Ägare</label><select onchange="active.p.owner_id=this.value">${profiles.filter(x=>x.is_active!==false).map(x=>`<option value="${x.user_id}" ${x.user_id===p.owner_id?'selected':''}>${escAttr(x.display_name||'Användare')} · ${roleLabel(x.role)}</option>`).join('')}</select></div>`:`<div class="field owner-field"><label>Ägare</label><div class="readonly-field">${escAttr(ownerName(p))}</div></div>`}</div>
   <div class="visibility"><b>Synlighet:</b><label><input type="radio" name="vis" ${p.visibility!=='private'?'checked':''} onchange="active.p.visibility='public'"> 🌐 Publikt</label><label><input type="radio" name="vis" ${p.visibility==='private'?'checked':''} onchange="active.p.visibility='private'"> 🔒 Privat</label></div>
-  ${bars(p,'profile editor-profile')}
+  ${profileMarkup(p,'profile editor-profile')}
   <div class="row row-head"><span>#</span><span>Tid</span><span>Intensitet</span><span>Moment</span><span>Beskrivning</span><span></span></div>
   <div id="rows">${p.parts.map((x,j)=>`${j>0?`<div class="insert-block"><button type="button" onclick="insertPartAt(${j})">＋ Infoga block</button></div>`:''}${x.music_labels?.length?`<div class="music-block-label"><span>🎵</span><span>${x.music_labels.map(escAttr).join(' · ')}</span></div>`:''}<div class="row editor-block" data-row="${j}" ondragover="blockDragOver(event,${j})" ondragleave="blockDragLeave(event)" ondrop="blockDrop(event,${j})"><b>${j+1}</b>
   <input data-field="time" value="${escAttr(x.time)}" oninput="setPart(${j},'time',this.value)" onkeydown="editorKey(event,${j},'time')">
@@ -885,9 +1081,9 @@ function chooseCombo(btn,encoded){const wrap=btn.closest('.combo-wrap'),input=wr
 function closeCombos(except=null){document.querySelectorAll('.combo-wrap').forEach(w=>{if(w!==except)w.querySelector('.combo-menu')?.classList.remove('open')})}
 document.addEventListener('mousedown',e=>{if(!e.target.closest('.combo-wrap'))closeCombos()});
 function setPart(i,k,v){active.p.parts[i][k]=k==='borg'?Math.max(6,Math.min(20,+v)):v; const t=document.querySelector('#editorTotal');if(t)t.textContent=fmt(total(active.p));if(k==='time')refreshProfile()}
-function refreshProfile(){const el=document.querySelector('.editor-profile');if(el)el.outerHTML=bars(active.p,'profile editor-profile')}
+function refreshProfile(){const el=document.querySelector('.editor-profile');if(el)el.outerHTML=profileMarkup(active.p,'profile editor-profile')}
 function focusEditor(row,field='time'){const el=document.querySelector(`.row[data-row="${row}"] [data-field="${field}"]`);if(el){el.focus();if(el.select)el.select()}}
-function addPart(after=null,focus=false){const first=intensityValues(active.p)[0];const part={id:Date.now()+Math.random(),time:'2:00',borg:12,intensity:first?.code||'',moment:'',instruction:''};if(after==null)active.p.parts.push(part);else active.p.parts.splice(after+1,0,part);drawEdit(focus?{row:after==null?active.p.parts.length-1:after+1,field:'time'}:null)}
+function addPart(after=null,focus=false){const mode=terrainEnabled(active.p);const first=intensityValues(active.p)[0];const part={id:Date.now()+Math.random(),time:'2:00',borg:12,intensity:first?.code||'',moment:'',instruction:''};if(mode)part.presentation_mode='terrain';if(after==null)active.p.parts.push(part);else active.p.parts.splice(after+1,0,part);drawEdit(focus?{row:after==null?active.p.parts.length-1:after+1,field:'time'}:null)}
 function duplicatePart(i){const c=structuredClone(active.p.parts[i]);c.id=Date.now()+Math.random();active.p.parts.splice(i+1,0,c);drawEdit({row:i+1,field:'time'})}
 function mergePartWithNext(i){
   if(!active?.p?.parts?.[i]||!active.p.parts[i+1])return;
@@ -900,11 +1096,12 @@ function mergePartWithNext(i){
   active.p.parts.splice(i+1,1);
   drawEdit({row:i,field:'time'});
 }
-function removePart(i){if(active.p.parts.length>1){active.p.parts.splice(i,1);drawEdit({row:Math.min(i,active.p.parts.length-1),field:'time'})}}
+function removePart(i){if(active.p.parts.length>1){const mode=terrainEnabled(active.p);active.p.parts.splice(i,1);if(mode)active.p.parts[0].presentation_mode='terrain';drawEdit({row:Math.min(i,active.p.parts.length-1),field:'time'})}}
 function insertPartAt(index){
+  const mode=terrainEnabled(active.p);
   const first=intensityValues(active.p)[0];
   const part={id:Date.now()+Math.random(),time:'2:00',borg:12,intensity:first?.code||'',moment:'',instruction:''};
-  active.p.parts.splice(index,0,part);
+  if(mode)part.presentation_mode='terrain';active.p.parts.splice(index,0,part);
   drawEdit({row:index,field:'time'});
 }
 let blockDragIndex=null,blockDropSlot=null,blockPointerState=null;
@@ -1069,9 +1266,9 @@ function blockIndexAtMs(positionMs){
 function snapshotBlock(part,index,p){
   const m=intensityModel(p),v=intensityValue(p,part);
   const targets={
-    intensityCode:(!m||m.code==='borg')?String(part.borg??''):String(part.intensity||v?.code||''),
+    intensityCode:(isBorgScale(p))?String(part.borg??''):String(part.intensity||v?.code||''),
     intensityLabel:intensityLabel(p,part)||'',
-    intensityValue:(!m||m.code==='borg')?(Number(part.borg)||null):(v?.numeric_value??null),
+    intensityValue:(isBorgScale(p))?(Number(part.borg)||null):(v?.numeric_value??null),
     intensityMin:v?.min_value??null,
     intensityMax:v?.max_value??null,
     unit:m?.unit_label||''
@@ -1350,7 +1547,7 @@ function drawLive(){
         <section class="dash-panel">
           <h3>PASSPROFIL</h3>
           <div class="dash-profile">
-            ${p.parts.map(x=>`<div class="bar" style="width:${sec(x.time)/(T||1)*100}%;height:${intensityHeight(p,x)}%;background:${intensityColor(p,x)}"></div>`).join('')}
+            ${terrainEnabled(p)?terrainSvg(p):p.parts.map(x=>`<div class="bar" style="width:${sec(x.time)/(T||1)*100}%;height:${intensityHeight(p,x)}%;background:${intensityColor(p,x)}"></div>`).join('')}
             <div class="marker" style="left:${Math.min(100,elapsed/(T||1)*100)}%"></div>
           </div>
           <div class="dash-stats">
@@ -1367,9 +1564,9 @@ function drawLive(){
 
           <div class="count-ring" style="--progress:${progressPct}%;--ring-color:${intensityColor(p,s.part)}">
             <div class="count-ring-content">
-              <div class="ring-label">${intensityHeading(p)}</div>
-              <div class="ring-borg ${zoneTextClass(p,s.part)}" style="color:${intensityColor(p,s.part)}">${intensityShort(p,s.part)}</div>
-              ${intensityRange(p,s.part)?`<div class="ring-range">${intensityRange(p,s.part)}</div>`:''}
+              <div class="ring-label">${terrainEnabled(p)?'TERRÄNG':intensityHeading(p)}</div>
+              <div class="ring-borg ${zoneTextClass(p,s.part)}" style="color:${intensityColor(p,s.part)}">${terrainEnabled(p)?escAttr(terrainName(s.part)):intensityShort(p,s.part)}</div>
+              ${!terrainEnabled(p)&&intensityRange(p,s.part)?`<div class="ring-range">${intensityRange(p,s.part)}</div>`:''}
               <div class="ring-time">${fmt(s.left)}</div>
               <div class="ring-kvar">KVAR</div>
             </div>
@@ -1380,8 +1577,8 @@ function drawLive(){
           <h3>NÄSTA</h3>
           ${n?`
             <div class="moment">${n.moment||''}</div>
-            <div class="borg">${intensityHeading(p)} <span class="${zoneTextClass(p,n)}" style="color:${intensityColor(p,n)}">${intensityShort(p,n)}</span></div>
-            ${intensityRange(p,n)?`<div class="intensity-range next-range">${intensityRange(p,n)}</div>`:''}
+            <div class="borg">${terrainEnabled(p)?'':intensityHeading(p)} <span class="${zoneTextClass(p,n)}" style="color:${intensityColor(p,n)}">${terrainEnabled(p)?escAttr(terrainName(n)):intensityShort(p,n)}</span></div>
+            ${!terrainEnabled(p)&&intensityRange(p,n)?`<div class="intensity-range next-range">${intensityRange(p,n)}</div>`:''}
             <div class="time">${n.time}</div>
           `:'<div class="moment">MÅL 🎉</div>'}
         </section>
@@ -1406,20 +1603,19 @@ function drawLive(){
   renderPlayerFrame(`${switchButton}
   <div class="live">
     <div class="liveTop">
-      <div class="liveBrand"></div>
+      <div class="liveTotal"><div class="label">TOTALT KVAR</div><div class="liveTotalTime">${fmt(remain)}</div></div>
       <div class="current">
-        <div class="label">${intensityHeading(p)}</div>
-        <div class="borgBig ${zoneTextClass(p,s.part)}" style="color:${intensityColor(p,s.part)}">${intensityShort(p,s.part)}</div>
-        ${intensityRange(p,s.part)?`<div class="intensity-range current-range">${intensityRange(p,s.part)}</div>`:''}
+        <div class="label">${terrainEnabled(p)?'TERRÄNG':intensityHeading(p)}</div>
+        <div class="borgBig ${zoneTextClass(p,s.part)}" style="color:${intensityColor(p,s.part)}">${terrainEnabled(p)?escAttr(terrainName(s.part)):intensityShort(p,s.part)}</div>
+        ${!terrainEnabled(p)&&intensityRange(p,s.part)?`<div class="intensity-range current-range">${intensityRange(p,s.part)}</div>`:''}
         <div class="count">${fmt(s.left)}</div>
         <div class="remain">KVAR</div>
-        <div class="totalRemain"><b>${fmt(remain)}</b> KVAR AV PASSET</div>
       </div>
       <div class="next">
         <div class="label">NÄSTA</div>
         ${n?`
-          <div class="borg">${intensityHeading(p)} <span class="${zoneTextClass(p,n)}" style="color:${intensityColor(p,n)}">${intensityShort(p,n)}</span></div>
-          ${intensityRange(p,n)?`<div class="intensity-range next-range">${intensityRange(p,n)}</div>`:''}
+          <div class="borg">${terrainEnabled(p)?'':intensityHeading(p)} <span class="${zoneTextClass(p,n)}" style="color:${intensityColor(p,n)}">${terrainEnabled(p)?escAttr(terrainName(n)):intensityShort(p,n)}</span></div>
+          ${!terrainEnabled(p)&&intensityRange(p,n)?`<div class="intensity-range next-range">${intensityRange(p,n)}</div>`:''}
           <div class="time">${n.time}</div>
           <div class="moment">${n.moment}</div>
         `:'<div class="moment">MÅL 🎉</div>'}
@@ -1427,7 +1623,7 @@ function drawLive(){
     </div>
 
     <div class="liveProfile">
-      ${p.parts.map(x=>`<div class="bar" style="width:${sec(x.time)/(T||1)*100}%;height:${intensityHeight(p,x)}%;background:${intensityColor(p,x)}"></div>`).join('')}
+      ${terrainEnabled(p)?terrainSvg(p):p.parts.map(x=>`<div class="bar" style="width:${sec(x.time)/(T||1)*100}%;height:${intensityHeight(p,x)}%;background:${intensityColor(p,x)}"></div>`).join('')}
       <div class="marker" style="left:${Math.min(100,elapsed/(T||1)*100)}%"></div>
     </div>
 

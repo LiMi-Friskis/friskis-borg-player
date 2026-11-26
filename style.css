@@ -1,6 +1,6 @@
 
 :root{--bg:#080b0e;--panel:#10161a;--line:#344047;--red:#ef1738;--text:#f5f6f7;--muted:#aeb6bb}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 15%,#131a1f,#06080a 60%);color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100vh}
+*{box-sizing:border-box}body{margin:0;background:#000000;color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100vh}
 header{height:82px;display:flex;align-items:center;justify-content:space-between;padding:10px 4vw;border-bottom:1px solid #20282d}.brand{display:flex;align-items:center;gap:14px}.brand img{width:58px;height:58px;object-fit:contain}.brand b{font-size:21px;letter-spacing:.8px}.brand small{display:block;margin-top:3px;letter-spacing:2px;color:#c9cdd0;line-height:1.25;font-size:9px}button{background:#171d21;border:1px solid #3b464d;color:white;border-radius:10px;padding:12px 20px;font-weight:700;cursor:pointer}button.primary{background:var(--red);border-color:var(--red)}button:hover{filter:brightness(1.15)}
 main{padding:28px 4vw 90px;max-width:1500px;margin:auto}h1{font-size:36px;margin:0 0 24px}.toprow{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px}.card{background:linear-gradient(145deg,#12191d,#0d1215);border:1px solid #303a40;border-radius:15px;padding:20px}.card h2{margin:0 0 5px}.muted{color:var(--muted)}.mini{height:90px;margin:16px 0;display:flex;align-items:end;gap:2px}.bar{min-width:2px;border-radius:3px 3px 0 0}
 .actions{display:flex;gap:10px;flex-wrap:wrap}.editor{background:#0e1417;border:1px solid #303a40;border-radius:15px;padding:22px}.name{width:100%;font-size:25px;background:#11171a;color:white;border:1px solid #3b464d;border-radius:8px;padding:12px;margin-bottom:18px}
@@ -495,3 +495,79 @@ select.borginput{
 .finish-confirm-box h2{margin:0 0 14px;font-size:26px}
 .finish-confirm-box p{color:#b9c2c8;margin:0 0 24px}
 .finish-confirm-box .actions{gap:12px}
+
+/* Beta 1.03 terrain display: opt-in, existing bar profiles unchanged */
+.terrain-container{position:relative;overflow:hidden;display:block}
+.terrain-svg{display:block;width:100%;height:100%;min-height:0;overflow:visible}
+.terrain-playhead{position:absolute;top:0;bottom:0;width:2px;background:white;pointer-events:none}
+.liveProfile:has(.terrain-svg),.dash-profile:has(.terrain-svg){position:relative;overflow:hidden}
+.liveProfile .terrain-svg,.dash-profile .terrain-svg{position:absolute;inset:0;width:100%;height:100%}
+.liveProfile:has(.terrain-svg) .marker,.dash-profile:has(.terrain-svg) .marker{z-index:2}
+.terrain-container.mini{height:72px}
+.terrain-container.editor-profile{height:155px}
+.live:has(.terrain-svg) .borgBig{font-size:clamp(26px,3.4vw,52px)}
+.dashboard:has(.terrain-svg) .ring-borg{font-size:clamp(15px,2vw,28px)}
+
+/* Beta 1.03 test: terrain import mode */
+.music-terrain-choice{display:flex;align-items:center;gap:12px;margin:18px 0;padding:15px 18px;border:1px solid #34414a;border-radius:12px;background:#172027;font-weight:700;cursor:pointer}
+.music-terrain-choice input{width:20px;height:20px;accent-color:#ed1639}
+
+/* Beta 1.03 Test 3.2 — compact, height-aware clean player. No changes to timing or bar geometry. */
+body:has(.live) main{padding-top:clamp(10px,2vh,22px);padding-bottom:12px}
+body:has(.live) footer{position:static;padding:8px 4vw;font-size:11px;background:transparent}
+.liveTop{--live-borg-size:clamp(68px, min(9vw, 13vh), 120px);--live-count-size:clamp(66px, min(9vw, 12vh), 112px);--live-time-row:calc(22px + var(--live-borg-size)*.9);grid-template-columns:1fr 1.3fr 1fr;gap:clamp(12px,2vw,30px)}
+.liveTop .borgBig{font-size:var(--live-borg-size)}
+.liveTop .count{font-size:var(--live-count-size)}
+.liveTotal,.liveTop .next{position:relative;text-align:left;min-width:0}
+.liveTotal .label{letter-spacing:3px;color:#b8bec2;font-weight:bold}
+.liveTotalTime{position:absolute;top:var(--live-time-row);left:0;font-size:clamp(28px,3vw,45px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.liveTop .next .time{position:absolute;top:var(--live-time-row);left:50px;margin:0;line-height:1.05;font-variant-numeric:tabular-nums}
+.liveTop .next .moment{margin-top:calc(var(--live-count-size)*1.05 + 10px)}
+.liveProfile{height:clamp(100px,22vh,210px);margin:clamp(10px,2vh,24px) 0 10px}
+.live .controls{margin-top:clamp(10px,2vh,22px);gap:clamp(8px,1.5vw,24px)}
+.live .controls button{padding:clamp(8px,1.3vh,12px) clamp(10px,1.5vw,20px)}
+@media(max-height:750px) and (min-width:801px){
+ .liveTop{--live-borg-size:clamp(60px,11vh,95px);--live-count-size:clamp(60px,11vh,94px)}
+ .liveTop .next .borg{font-size:clamp(28px,5vh,42px)}
+ .liveTop .next .time{font-size:clamp(30px,5vh,42px)}
+ .liveProfile{height:clamp(95px,19vh,160px)}
+ .live .controls button{font-size:15px;min-width:110px}
+}
+@media(max-width:800px){
+ .liveTop{grid-template-columns:1fr 1.3fr 1fr;gap:8px}
+ .liveTotal .label,.liveTop .current .label,.liveTop .next .label{letter-spacing:1px;font-size:11px}
+ .liveTotalTime{font-size:clamp(17px,4vw,30px)}
+ .liveTop .next{border-left:1px solid #778087;border-top:0;padding:0 0 0 10px;text-align:left}
+ .liveTop .next .borg{font-size:clamp(15px,3.5vw,30px)}
+ .liveTop .next .time{left:10px;font-size:clamp(17px,4vw,30px)}
+ .liveTop .next .moment{font-size:13px}
+ .liveTop{--live-borg-size:clamp(45px,10vw,80px);--live-count-size:clamp(44px,10vw,75px)}
+ .live .controls{flex-wrap:wrap}
+}
+
+/* Beta 1.03 Test 3.3 — black canvas and symmetric live-view separators */
+.liveTop .liveTotal{border-right:1px solid #778087;padding-right:clamp(12px,2vw,30px)}
+
+/* Beta 1.03 Test 3.4 — match left divider height to the right divider */
+.liveTop{align-items:stretch}
+.liveTop .liveTotal{align-self:stretch}
+
+
+/* Beta 1.03 Test 3.5 — raise total remaining time to align with the NEXT Borg value.
+   Keep the main countdown, chart geometry, and both full-height separators unchanged. */
+.liveTop .liveTotalTime{top:calc(22px + .12em);font-size:45px}
+@media(max-height:750px) and (min-width:801px){
+  .liveTop .liveTotalTime{font-size:clamp(30px,5vh,42px)}
+}
+@media(max-width:800px){
+  .liveTop .liveTotalTime{top:calc(14px + .12em);font-size:clamp(17px,4vw,30px)}
+}
+
+/* Beta 1.03 Test 3.7 — vertically center proven Test 3.5 player; retain chart height. */
+body:has(.live){min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+body:has(.live)>header{flex:0 0 auto}
+body:has(.live)>main{width:100%;flex:1 0 auto;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding-bottom:12px}
+body:has(.live)>main>.live{flex:0 0 auto;width:100%}
+body:has(.live) .liveProfile{flex:none;height:clamp(100px,22vh,210px)}
+body:has(.live)>footer{flex:0 0 auto;position:static}
+@media(max-height:750px) and (min-width:801px){body:has(.live) .liveProfile{height:clamp(95px,19vh,160px)}}
