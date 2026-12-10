@@ -571,3 +571,28 @@ body:has(.live)>main>.live{flex:0 0 auto;width:100%}
 body:has(.live) .liveProfile{flex:none;height:clamp(100px,22vh,210px)}
 body:has(.live)>footer{flex:0 0 auto;position:static}
 @media(max-height:750px) and (min-width:801px){body:has(.live) .liveProfile{height:clamp(95px,19vh,160px)}}
+
+/* Center the white line on the calibrated time coordinate. */
+.liveProfile .marker,.dash-profile .marker{transform:translateX(-50%);pointer-events:none}
+
+/* Beta 1.03.1 Test 3: simplified terrain playback only. */
+.terrain-player .liveTop,.terrain-player .dash-grid{grid-template-columns:minmax(0,1fr)}
+.terrain-player .terrain-total{text-align:center;min-width:0}
+.terrain-player .terrain-total .label{letter-spacing:3px;color:#b8bec2;font-weight:bold}
+.terrain-player .terrain-total-time{font-size:clamp(66px,min(9vw,12vh),112px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.terrain-player .liveTop .terrain-total-time{font-size:var(--live-count-size)}
+.terrain-player .dash-grid{gap:clamp(10px,2vh,24px)}
+.terrain-player .dash-profile{padding-top:0}
+.terrain-player > .muted[hidden]{display:none}
+@media(max-height:750px) and (min-width:801px){
+ .terrain-player .terrain-total-time{font-size:clamp(60px,11vh,94px)}
+ .terrain-player .dash-profile{height:clamp(95px,19vh,160px)}
+}
+@media(max-width:800px){
+ .terrain-player .terrain-total-time{font-size:clamp(44px,10vw,75px)}
+}
+
+/* Test 3: optional per-block back profile. */
+.editor.back-editor .row{grid-template-columns:30px 75px 80px minmax(100px,1fr) minmax(120px,1.3fr) 110px 150px}
+.hill-select{width:100%;min-width:0;background:#151c20;color:#fff;border:1px solid #354148;border-radius:7px;padding:8px}
+@media(max-width:850px){.editor.back-editor .row{grid-template-columns:24px 65px 70px minmax(80px,1fr) minmax(90px,1fr) 95px 140px}.editor.back-editor #rows,.editor.back-editor .row-head{min-width:640px}.editor.back-editor{overflow-x:auto}}
