@@ -596,3 +596,8 @@ body:has(.live)>footer{flex:0 0 auto;position:static}
 .editor.back-editor .row{grid-template-columns:30px 75px 80px minmax(100px,1fr) minmax(120px,1.3fr) 110px 150px}
 .hill-select{width:100%;min-width:0;background:#151c20;color:#fff;border:1px solid #354148;border-radius:7px;padding:8px}
 @media(max-width:850px){.editor.back-editor .row{grid-template-columns:24px 65px 70px minmax(80px,1fr) minmax(90px,1fr) 95px 140px}.editor.back-editor #rows,.editor.back-editor .row-head{min-width:640px}.editor.back-editor{overflow-x:auto}}
+
+/* Beta 1.03.2: visual minimum only; preserve exact bar box for marker. */
+.liveProfile .bar,.dash-profile .bar{position:relative;border:0;background:transparent;border-radius:0;min-width:0;flex-shrink:0}
+.liveProfile .bar::before,.dash-profile .bar::before{content:"";position:absolute;bottom:0;left:0;height:100%;width:max(1pt,calc(100% - 2px));background:var(--bar-color);border-radius:3px 3px 0 0;pointer-events:none}
+.liveProfile .bar:last-of-type::before,.dash-profile .bar:last-of-type::before{width:max(1pt,100%)}
