@@ -1301,7 +1301,7 @@ function snapshotBlock(part,index,p){
   if(m?.code==='ftp'){targets.ftpMin=v?.min_value??null;targets.ftpMax=v?.max_value??null}
   return {
     id:String(part.id??index+1),order:index,name:part.moment||'',durationSec:sec(part.time),
-    ...(backEnabled(p)?{profileShape:hillShape(part),profileEndHeightPercent:hillEnd(p,index)}:{}),description:part.instruction||'',color:intensityColor(p,part),intensityHeightPercent:intensityHeight(p,part),targets
+    ...(backEnabled(p)?{profileShape:hillShape(part),profileStartHeightPercent:hillStart(p,index),profileEndHeightPercent:hillEnd(p,index)}:{}),description:part.instruction||'',color:intensityColor(p,part),intensityHeightPercent:intensityHeight(p,part),targets
   };
 }
 function buildPassSnapshot(p){
@@ -1312,7 +1312,7 @@ function buildPassSnapshot(p){
     host:{userId:auth?.user?.id||null,displayName:currentProfile?.display_name||null},
     activity:{id:p.activity_type_id||null,code:a?.code||null,name:a?.name||activityName(p)},
     intensityModel:{id:p.intensity_model_id||null,code:m?.code||null,name:m?.name||modelName(p),unit:m?.unit_label||''},
-    ...(backEnabled(p)?{presentationMode:'backprofile'}:{}),totalDurationSec:total(p),blocks:p.parts.map((x,i)=>snapshotBlock(x,i,p))
+    presentationMode:presentationMode(p),totalDurationSec:total(p),blocks:p.parts.map((x,i)=>snapshotBlock(x,i,p))
   };
 }
 async function createLiveSession(p,automatic=false){
