@@ -15,6 +15,7 @@ let passes=[], active=null, elapsed=0, running=false, timer=null, online=true;
 let liveSession=null;
 let anonymousProToken=null;
 let autoProEnabled=false;
+let preparedPass=null;
 let clockBaseMs=0, clockAnchorLocalMs=null;
 let musicImportDraft=null;
 let liveView=localStorage.getItem('friskis-live-view')||'clean';
@@ -29,8 +30,8 @@ const sec=t=>{let [m,s]=String(t).split(':').map(Number);return (m||0)*60+(s||0)
 const fmt=s=>`${Math.floor(Math.max(0,s)/60)}:${String(Math.max(0,s)%60).padStart(2,'0')}`;
 function color(b){b=+b;if(b<=9)return'#7DD3FC';if(b<=12)return'#2563EB';if(b<=14)return'#22C55E';if(b<=17)return'#FACC15';if(b<=19)return'#EF4444';return'#5B0A0A'}
 function total(p){return p.parts.reduce((a,x)=>a+sec(x.time),0)}
-function setBrand(title='FRISKIS TRAINING PLAYER',sub='BETA 1.03.3'){brandTitle.textContent=title;brandSub.innerHTML=sub;brandSub.style.display=sub?'block':'none'}
-function setAppBrand(){setBrand('FRISKIS TRAINING PLAYER','BETA 1.03.3')}
+function setBrand(title='FRISKIS TRAINING PLAYER',sub='BETA 1.04'){brandTitle.textContent=title;brandSub.innerHTML=sub;brandSub.style.display=sub?'block':'none'}
+function setAppBrand(){setBrand('FRISKIS TRAINING PLAYER','BETA 1.04')}
 function setHomeButton(show=true){homeBtn.style.display=show?'inline-block':'none'}
 function cache(){localStorage.setItem(KEY,JSON.stringify(passes))}
 function loadCache(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return[]}}
@@ -239,7 +240,7 @@ let musicSelectedFiles=[];
 function showMusicImport(){
   if(!auth){login();return}
   if(!isSuper()){alert('Filimport kräver Super User.');return}
-  stop();setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03.3');setHomeButton(true);musicImportDraft=null;musicSelectedFiles=[];
+  stop();setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.04');setHomeButton(true);musicImportDraft=null;musicSelectedFiles=[];
   app.innerHTML=`${userTools()}<div class="music-import-shell"><div class="music-step">1 AV 3 · FILER</div><h1>Skapa pass från fil</h1><p class="muted">Importera träningsscheman eller musiklistor som PDF, PNG, JPG eller WEBP. Sidnummer används för att sortera schemat.</p>
   <div class="music-upload-card"><label class="music-drop" id="musicDropZone" for="musicScreenshots" ondragenter="musicDragEnter(event)" ondragover="musicDragOver(event)" ondragleave="musicDragLeave(event)" ondrop="musicDrop(event)"><b>📄 Dra filer hit eller klicka för att välja</b><span>PDF, PNG, JPG, WEBP · högst 10 filer</span></label><input id="musicScreenshots" class="sr-only" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" multiple onchange="setMusicFiles(this.files)"><div id="musicFilePreview" class="music-file-preview"></div></div>
   <div class="music-upload-card"><h3>Terrängpass från två underlag</h3><p class="muted">Har du en separat musiklista och ett handskrivet schema? Använd kombinerad import för att matcha dem låt för låt.</p><button onclick="showCombinedTerrainImport()">KOMBINERA MUSIKLISTA + TRÄNINGSSCHEMA</button></div>
@@ -248,7 +249,7 @@ function showMusicImport(){
 let combinedMusicFiles=[],combinedScheduleFiles=[];
 function showCombinedTerrainImport(){
  if(!isSuper())return;
- setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03.3');setHomeButton(true);
+ setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.04');setHomeButton(true);
  app.innerHTML=`${userTools()}<div class="music-import-shell"><div class="music-step">TERRÄNGPASS · TVÅ UNDERLAG</div><h1>Kombinera musik och träningsschema</h1><p class="muted">En låt motsvarar ett intervall. Låtarnas tider gäller; schemat ger moment och föreslagen intensitet. Granska alltid AI-tolkningen.</p><div class="music-upload-card"><label><b>1. Musiklista (PDF eller bild)</b></label><input type="file" accept="application/pdf,image/*" multiple onchange="combinedMusicFiles=[...this.files]"></div><div class="music-upload-card"><label><b>2. Träningsschema (PDF eller bild)</b></label><input type="file" accept="application/pdf,image/*" multiple onchange="combinedScheduleFiles=[...this.files]"><p class="muted">Handskrivna scheman utan tydliga tabeller kan behöva kompletteras manuellt.</p></div><div class="actions"><button class="primary" id="combinedAnalyze" onclick="analyzeCombinedTerrain()">ANALYSERA OCH MATCHA</button><button onclick="showMusicImport()">TILLBAKA</button></div></div>`;
 }
 function terrainSuggestedBorg(row,previous=12){
@@ -381,7 +382,7 @@ function chooseScheduleIntensity(){
  const ftp=d.rows.some(r=>r.ftp_percent!=null&&r.ftp_percent!=='');
  if(!borg&&!ftp){alert('Inga Borg- eller FTP-värden hittades. Kontrollera underlaget.');return}
  if(borg&&ftp){
-  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03.3');setHomeButton(true);
+  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.04');setHomeButton(true);
   app.innerHTML=`<div class="music-import-shell" style="max-width:680px;margin:8vh auto"><div class="music-step">VÄLJ INTENSITETSMODELL</div><h1>Borg och FTP har upptäckts</h1><p class="muted">Vilken intensitetsmodell vill du använda för det importerade passet?</p><div class="actions"><button class="primary" onclick="openImportedSchedule('borg')">BORG (6–20)</button><button class="primary" onclick="openImportedSchedule('ftp')">% FTP</button><button onclick="showMusicImport()">AVBRYT</button></div></div>`;
  }else openImportedSchedule(borg?'borg':'ftp');
 }
@@ -440,7 +441,7 @@ function createTerrainDraftFromMusic(){
 }
 function showMusicImportPreview(){
   if(!musicImportDraft){showMusicImport();return}
-  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.03.3');setHomeButton(true);const c=musicCounts(musicImportDraft.items);
+  setBrand('FRISKIS TRAINING PLAYER','FILIMPORT · BETA 1.04');setHomeButton(true);const c=musicCounts(musicImportDraft.items);
   app.innerHTML=`${userTools()}<div class="music-import-shell wide"><div class="music-step">2 AV 3 · GRANSKA</div><div class="toprow"><div><h1>${escAttr(musicImportDraft.title)}</h1><div class="muted">Kontrollera AI-tolkningen innan passet skapas.${musicImportDraft.deduplicated_count?` · ${musicImportDraft.deduplicated_count} överlappande poster togs bort.`:''}</div></div><div id="musicStats" class="music-stats"><b>${c.tracks} låtar</b><span>${c.pauses} pauser</span><span>${fmt(c.total)}</span></div></div>
   ${musicImportDraft.combinedMode?`<p class="muted"><b>Matchning:</b> ${musicImportDraft.items.length} låtar · ${musicImportDraft.combinedScheduleCount} schemarader. ${escAttr(musicImportDraft.combinedWarning||"Borg-värden utan angiven siffra är förslag, inte uppmätta värden.")}</p>`:""}
   <label class="music-terrain-choice"><input type="checkbox" ${musicImportDraft.terrainMode?'checked':''} onchange="setTerrainMusicMode(this.checked)"> En låt per intervall – skapa Terrängprofil (Borg)</label>
@@ -504,8 +505,8 @@ async function createPassFromMusic(){
   }catch(e){console.error(e);alert('Kunde inte skapa passet: '+e.message)}
 }
 
-async function fetchAutoProSetting(){
-  const rows=await api('app_config?key=eq.auto_pro_all_passes&select=value');
+async function fetchAutoProSetting(opts={}){
+  const rows=await api('app_config?key=eq.auto_pro_all_passes&select=value',opts);
   autoProEnabled=rows?.[0]?.value===true;
   return autoProEnabled;
 }
@@ -515,7 +516,7 @@ async function showSettings(){
   if(isSuper()){
     try{
       await fetchAutoProSetting();
-      autoProRow=`<div class="settingrow"><span><b>Starta alla pass i Pro-läge</b><br><small>Startar Pro osynligt när instruktören kör ett centralt sparat pass. Passet visas bland öppna pass för deltagarna.</small></span><input type="checkbox" ${autoProEnabled?'checked':''} onchange="updateAutoProSetting(this)"></div>`;
+      autoProRow=`<div class="settingrow"><span><b>Öppna alla pass för Pro-anslutning</b><br><small>Öppnar centralt sparade pass för anslutning när instruktören väljer passet. Super Users har fortsatt åtkomst till Pro under piloten.</small></span><input type="checkbox" ${autoProEnabled?'checked':''} onchange="updateAutoProSetting(this)"></div>`;
     }catch(e){autoProRow=`<div class="settingrow"><span>Automatiskt Pro-läge kunde inte läsas: ${escAttr(e.message)}. Kontrollera databasinstallationen.</span></div>`}
   }
   app.innerHTML=`<div class="settingsbox"><h1>Inställningar</h1><div class="settingrow"><span>Förstart</span><select onchange="settings.prestart=+this.value;saveSettings()"><option value="10" ${settings.prestart==10?'selected':''}>10 sekunder</option><option value="0" ${settings.prestart==0?'selected':''}>Direktstart</option></select></div><div class="settingrow"><span>Ljud under förstart</span><input type="checkbox" ${settings.soundPrestart?'checked':''} onchange="settings.soundPrestart=this.checked;saveSettings()"></div><div class="settingrow"><span>Ljud vid blockbyte</span><input type="checkbox" ${settings.soundBlock?'checked':''} onchange="settings.soundBlock=this.checked;saveSettings()"></div>${autoProRow}<div class="actions"><button class="primary" onclick="list()">KLAR</button></div><div class="copyright">© 2026 LiMi Equus AB. Alla rättigheter förbehållna.</div></div>`;
@@ -531,7 +532,7 @@ async function updateAutoProSetting(input){
   finally{input.disabled=false}
 }
 function saveSettings(){localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings))}
-function showHelp(){setAppBrand();setHomeButton(true);app.innerHTML=`<div class="helpbox"><h1>Friskis Training Player</h1><p><b>Beta 1.03.3</b></p><p>Skapa, redigera och kör träningspass med valbar aktivitet och intensitetsmodell. Borg använder exakta nivåer och FTP zoner i % FTP.</p><p class="muted">Admin och Super User kan under Registervård administrera aktiviteter, intensitetsmodeller, intensitetsvärden, moment och beskrivningsförslag.</p><p class="muted">Publika pass kan köras utan inloggning. Inloggning krävs för att skapa eller redigera pass.</p><h3>Om</h3><p>Utvecklad av LiMi Equus AB</p><div class="copyright">© 2026 LiMi Equus AB. Alla rättigheter förbehållna.</div><div class="actions"><button class="primary" onclick="list()">MINA PASS</button></div></div>`}
+function showHelp(){setAppBrand();setHomeButton(true);app.innerHTML=`<div class="helpbox"><h1>Friskis Training Player</h1><p><b>Beta 1.04</b></p><p>Skapa, redigera och kör träningspass med valbar aktivitet och intensitetsmodell. Borg använder exakta nivåer och FTP zoner i % FTP.</p><p class="muted">Admin och Super User kan under Registervård administrera aktiviteter, intensitetsmodeller, intensitetsvärden, moment och beskrivningsförslag.</p><p class="muted">Publika pass kan köras utan inloggning. Inloggning krävs för att skapa eller redigera pass.</p><h3>Om</h3><p>Utvecklad av LiMi Equus AB</p><div class="copyright">© 2026 LiMi Equus AB. Alla rättigheter förbehållna.</div><div class="actions"><button class="primary" onclick="list()">MINA PASS</button></div></div>`}
 
 function fmtDateTime(value){
   if(!value)return '—';
@@ -885,12 +886,10 @@ async function loadPasses(){
     passes=[...remotePasses,...legacyLocal];
 
     cache();
-    list();
-    setSync('ok','Centralt sparat');
+    if(app.querySelector('.cards')){list();setSync('ok','Centralt sparat')}
   }catch(e){
     online=false;
-    list();
-    setSync('err','Offline · visar senast synkade pass');
+    if(app.querySelector('.cards')){list();setSync('err','Offline · visar senast synkade pass')}
     console.error(e);
   }
 }
@@ -1041,12 +1040,12 @@ function bars(p,cls='mini'){let T=total(p)||1;return `<div class="${cls}">${p.pa
 function activityName(p){return registries.activities.find(x=>x.id===p.activity_type_id)?.name||'Spinning'}
 function modelName(p){return registries.models.find(x=>x.id===p.intensity_model_id)?.name||'Borg'}
 function list(){
-  statsFinish(false);stop(); setAppBrand(); setHomeButton(false);
+  statsFinish(false);stop();if(liveSession?.status==='finished'){liveSession=null;anonymousProToken=null} setAppBrand(); setHomeButton(false);
   const legacyCount=passes.filter(p=>p.legacyLocal).length;
   app.innerHTML=`${userTools()}<div class="toprow"><div><h1>Mina pass</h1><div class="muted">${auth?'Inloggad som '+escAttr(currentProfile?.display_name||auth.user?.email||'användare')+' · '+roleLabel(currentProfile?.role):'Publika pass kan köras utan inloggning'} <span id="syncState" class="sync"><span class="sync-dot"></span></span></div></div><div class="toprow-actions">${isSuper()?`<button onclick="showMusicImport()">📄 SKAPA PASS FRÅN FIL</button>`:''}${auth?`<button class="primary" onclick="edit()">+ SKAPA NYTT PASS</button>`:''}</div></div>
   ${legacyCount?`<div class="legacy-banner"><b>${legacyCount} äldre lokalt ${legacyCount===1?'pass':'sparade pass'} hittades.</b> Flytta ${legacyCount===1?'det':'dem'} till Mina Pass så sparas ${legacyCount===1?'det':'de'} centralt som Privat.</div>`:''}
-  <div class="cards">${passes.map((p,i)=>`<div class="card"><h2>${escAttr(p.name)}</h2><div><span class="badge">${activityName(p)}</span><span class="badge">${modelName(p)}</span>${p.builtIn?`<span class="badge">Demo</span>`:`<span class="badge">${p.visibility==='private'?'🔒 Privat':'🌐 Publikt'}</span>`}${auth&&p.remote?`<span class="badge ownerbadge">👤 ${escAttr(ownerName(p))}</span>`:''}</div><div class="muted" style="margin-top:8px">${fmt(total(p))} · ${p.parts.length} delar</div>${p.legacyLocal?`<div class="pass-storage legacy"><i></i>Äldre lokalt pass · flytta till Mina Pass</div>`:p.remote?`<div class="pass-storage remote"><i></i>Centralt sparat</div>`:''}${profileMarkup(p,'mini')}
-  <div class="actions"><button class="primary" onclick="run(${i})">▶ KÖR PASSET</button>${isSuper()&&p.remote&&!p.legacyLocal?`<button class="pro-button" onclick="runWithPro(${i})">📱 KÖR MED PRO</button>`:''}${p.legacyLocal?`${auth?`<button onclick="importLocalPass(${i})">SPARA SOM PRIVAT</button>`:`<button onclick="login()">LOGGA IN FÖR ATT SPARA</button>`}`:auth&&canEditPass(p)?`<button onclick="edit(${i})">REDIGERA</button><button onclick="duplicate(${i})">DUPLICERA</button><button onclick="del(${i})">RADERA</button>`:auth&&(p.remote||p.builtIn)?`<button onclick="duplicate(${i})">DUPLICERA</button>`:''}</div></div>`).join('')}</div>`;
+  <div class="cards">${passes.map((p,i)=>`<div class="card pass-card"><div class="pass-card-select" role="button" tabindex="0" aria-label="Välj ${escAttr(p.name)}" onclick="run(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();run(${i})}"><h2>${escAttr(p.name)}</h2><div><span class="badge">${activityName(p)}</span><span class="badge">${modelName(p)}</span>${p.builtIn?`<span class="badge">Demo</span>`:`<span class="badge">${p.visibility==='private'?'🔒 Privat':'🌐 Publikt'}</span>`}${auth&&p.remote?`<span class="badge ownerbadge">👤 ${escAttr(ownerName(p))}</span>`:''}</div><div class="muted" style="margin-top:8px">${fmt(total(p))} · ${p.parts.length} delar</div>${p.legacyLocal?`<div class="pass-storage legacy"><i></i>Äldre lokalt pass · flytta till Mina Pass</div>`:p.remote?`<div class="pass-storage remote"><i></i>Centralt sparat</div>`:''}${profileMarkup(p,'mini')}</div>
+  <div class="actions"><button class="primary" onclick="run(${i})">VÄLJ PASS</button>${p.legacyLocal?`${auth?`<button onclick="importLocalPass(${i})">SPARA SOM PRIVAT</button>`:`<button onclick="login()">LOGGA IN FÖR ATT SPARA</button>`}`:auth&&canEditPass(p)?`<button onclick="edit(${i})">REDIGERA</button><button onclick="duplicate(${i})">DUPLICERA</button><button onclick="del(${i})">RADERA</button>`:auth&&(p.remote||p.builtIn)?`<button onclick="duplicate(${i})">DUPLICERA</button>`:''}</div></div>`).join('')}</div>`;
   setSync(online?'ok':'err',online?'Centralt sparat':'Offline · visar senast synkade pass');
 }
 async function edit(i){
@@ -1251,22 +1250,68 @@ async function del(i){
   passes.splice(i,1);cache();list();
 }
 
+// A selected workout is not a running workout: the clock and statistics start only on Start.
 async function run(i){
+  if(preparedPass)return;
   const p=passes[i];
-  // Läs central inställning vid varje start, så även andra instruktörers ändringar gäller.
-  let automatic=false;
-  try{automatic=await fetchAutoProSetting()}
-  catch(e){console.warn('Kunde inte kontrollera automatisk Pro-start',e);alert('Kan inte kontrollera Pro-inställningen. Passet startades inte. Försök igen när anslutningen fungerar.');return}
-  if(!automatic){liveSession=null;anonymousProToken=null;startPlayer(p);return}
-  if(!p?.remote || !p?.id || (p.visibility!=='public' && !auth?.user?.id)){
-    alert('Automatiskt Pro-läge kräver ett centralt sparat publikt pass när instruktören inte är inloggad.');return;
-  }
+  if(!p?.parts?.length || total(p)<=0)return;
+  stop();statsFinish(false);
+  liveSession=null;anonymousProToken=null;
+  active={p};elapsed=0;clockBaseMs=0;clockAnchorLocalMs=null;running=false;
+  const eligible=!!(p.remote && p.id && !p.legacyLocal && (p.visibility==='public'||auth?.user?.id));
+  const preparation={p,pending:eligible,closing:false,error:''};
+  preparedPass=preparation;
+  setBrand('FRISKIS TRAINING PLAYER','');setHomeButton(false);
+  drawPreparedPass();
+  if(!eligible)return;
   try{
-    // Starta sessionen direkt; visa aldrig Pro-anslutningsskärmen.
-    const session=await createLiveSession(p,true);
-    stop();statsFinish(false);liveSession=session;
-    startProPass(p);
-  }catch(e){console.error(e);alert('Pro-sessionen kunde inte startas: '+e.message+'\nPasset har inte startats.');}
+    // Preserve the central Auto-Pro setting and Super User pilot access.
+    let automatic=false;
+    try{automatic=await fetchAutoProSetting(typeof AbortSignal.timeout==='function'?{signal:AbortSignal.timeout(6000)}:{})}
+    catch(e){console.warn('Kunde inte kontrollera automatisk Pro-start',e);if(!isSuper())preparation.error='Anslutning i appen är inte tillgänglig. Du kan ändå starta passet.';}
+    if(automatic||isSuper()){
+      const session=await createLiveSession(p,automatic);
+      if(!session?.id)throw new Error('Inget sessions-ID returnerades');
+      liveSession=session;
+    }
+  }catch(e){
+    console.warn('Kunde inte öppna Pro-session; standardpass är fortfarande tillgängligt',e);
+    preparation.error='Anslutning i appen är inte tillgänglig. Du kan ändå starta passet.';
+  }finally{
+    preparation.pending=false;
+    if(preparedPass===preparation){
+      drawPreparedPass();
+    }
+  }
+}
+
+function preparedProfile(p){
+  const T=total(p)||1;
+  return `<div class="prepared-profile${terrainEnabled(p)?' prepared-terrain':''}">${terrainEnabled(p)?profileSvg(p):p.parts.map(x=>`<div class="bar" style="width:${sec(x.time)/T*100}%;height:${intensityHeight(p,x)}%;--bar-color:${intensityColor(p,x)}"></div>`).join('')}</div>`;
+}
+function drawPreparedPass(){
+  const preparation=preparedPass;
+  if(!preparation)return;
+  const {p,pending,closing,error}=preparation;
+  const busy=pending||closing;
+  const open=!!liveSession?.id && liveSession.status==='ready';
+  app.innerHTML=`<section class="prepared-pass">
+    <div class="prepared-heading"><div class="prepared-meta">${escAttr(activityName(p))} · ${escAttr(modelName(p))}</div><h1>${escAttr(p.name)}</h1><div class="prepared-duration">${fmt(total(p))}</div></div>
+    ${preparedProfile(p)}
+    <div class="prepared-actions"><button type="button" onclick="cancelLiveSession()" ${busy?'disabled':''}>‹ TILLBAKA</button><button type="button" class="primary" onclick="startPreparedPass()" ${busy?'disabled':''}>▶ STARTA PASS</button></div>
+    <div class="prepared-feedback" role="status">${pending?'Öppnar passet…':closing?'Stänger passet…':escAttr(error)}</div>
+    <div class="prepared-connection" ${open?'':'hidden'}>
+      <div>Passet är öppet för anslutning</div>
+    </div>
+  </section>`;
+}
+function startPreparedPass(){
+  if(!preparedPass||preparedPass.pending||preparedPass.closing)return;
+  const p=preparedPass.p;
+  preparedPass=null;
+  // These calls stay in the click handler for fullscreen and audio permission.
+  if(liveSession?.id)startProPass(p);
+  else{liveSession=null;anonymousProToken=null;startPlayer(p)}
 }
 
 function currentPositionMs(){
@@ -1334,10 +1379,12 @@ async function createLiveSession(p,automatic=false){
 }
 async function patchLiveSession(patch){
   if(!liveSession?.id)return null;
+  const sessionId=liveSession.id;
   const rows=anonymousProToken
-    ? await api('rpc/tp_update_anonymous_pro',{method:'POST',body:JSON.stringify({p_session_id:liveSession.id,p_control_token:anonymousProToken,p_patch:patch})})
-    : await api('live_sessions?id=eq.'+encodeURIComponent(liveSession.id),{method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(patch)});
+    ? await api('rpc/tp_update_anonymous_pro',{method:'POST',body:JSON.stringify({p_session_id:sessionId,p_control_token:anonymousProToken,p_patch:patch})})
+    : await api('live_sessions?id=eq.'+encodeURIComponent(sessionId),{method:'PATCH',headers:{'Prefer':'return=representation'},body:JSON.stringify(patch)});
   const row=Array.isArray(rows)?rows[0]:rows;
+  if(liveSession?.id!==sessionId)return row;
   if(row)liveSession={...liveSession,...row};else liveSession={...liveSession,...patch};
   return liveSession;
 }
@@ -1354,18 +1401,6 @@ async function syncLiveSession(statusOverride=null){
   if(status==='finished')patch.ended_at=new Date().toISOString();
   try{await patchLiveSession(patch)}catch(e){console.error('Kunde inte synka Pro-session',e);alert('Pro-sessionen kunde inte synkas. Kontrollera anslutningen innan passet fortsätter.');}
 }
-async function runWithPro(i){
-  if(!isSuper()){alert('Kör med Pro är bara tillgängligt för Super Users under piloten.');return}
-  const p=passes[i];
-  try{
-    liveSession=await createLiveSession(p);
-    stop();statsFinish(false);active={p};elapsed=0;clockBaseMs=0;clockAnchorLocalMs=null;running=false;
-    setBrand(p.name,'TRAINING PLAYER PRO');setHomeButton(false);
-    const activity=activityName(p),model=modelName(p),minutes=Math.round(total(p)/60);
-    const hostName=currentProfile?.display_name||'';
-    app.innerHTML=`<div class="pro-ready"><div class="pro-ready-card participant-waiting"><div class="pro-kicker">TRAINING PLAYER PRO</div><div class="pro-activity">${escAttr(activity)}</div><h1 class="pro-pass-name">${escAttr(p.name)}</h1>${hostName?`<div class="pro-host">med ${escAttr(hostName)}</div>`:''}<div class="pro-waiting-state"><span class="pro-waiting-dot"></span><span>PASS STARTAR SNART</span></div><p class="pro-connect-text">Anslut till passet i <b>Training Player Pro</b> i din telefon</p><p class="pro-connect-help">När instruktören startar passet börjar nedräkningen automatiskt.</p><div class="pro-pass-meta">${escAttr(model)}${minutes?` · ${minutes} min`:''}</div><div class="pro-host-controls"><button class="primary pro-start-button" onclick="startProPass()">▶ STARTA PASS</button><button class="pro-cancel-button" onclick="cancelLiveSession()">AVBRYT</button></div></div></div>`;
-  }catch(e){console.error(e);alert('Kunde inte skapa Pro-session: '+e.message)}
-}
 function startProPass(p=active?.p){
   requestAutomaticFullscreen();
   if(!p)return;
@@ -1375,9 +1410,23 @@ function startProPass(p=active?.p){
   statsFinish(false);statsNewRun(p);applyClockPosition(0,false);running=false;beginPass(settings.prestart||0);
 }
 async function cancelLiveSession(){
-  if(liveSession?.id){try{applyClockPosition(currentPositionMs(),false);await syncLiveSession('finished')}catch{}}
-  liveSession=null;anonymousProToken=null;stop();list();
+  const preparation=preparedPass;
+  if(!preparation||preparation.pending||preparation.closing)return;
+  preparation.closing=true;preparation.error='';drawPreparedPass();
+  try{
+    if(liveSession?.id){
+      const endedAt=new Date().toISOString();
+      await patchLiveSession({status:'finished',current_block_index:0,position_ms:0,clock_anchor_at:null,countdown_ends_at:null,ended_at:endedAt,updated_at:endedAt});
+    }
+  }catch(e){
+    console.warn('Kunde inte stänga det öppna passet',e);
+    preparation.closing=false;preparation.error='Passet kunde inte stängas. Försök igen.';
+    drawPreparedPass();return;
+  }
+  preparedPass=null;liveSession=null;anonymousProToken=null;
+  stop();list();
 }
+
 function proStatusBadge(){
   if(!liveSession)return '';
   const status=liveSession.status||'ready';
@@ -1539,7 +1588,7 @@ function renderPlayerFrame(markup,view){
   if(!oldActions||!newActions){app.innerHTML=markup;return}
   const selectors=view==='dashboard'
     ? ['.dash-grid','.dashboard-status']
-    : ['.liveTop','.liveProfile','.live > .muted'];
+    : ['.liveTop','.liveProfile'];
   for(const selector of selectors){
     const oldNode=existing.querySelector(selector);
     const newNode=incoming.querySelector(selector);
@@ -1590,6 +1639,20 @@ function calibratePlayerMarker(p,s){
   const profile=app.querySelector(liveView==='dashboard'?'.dash-profile':'.liveProfile');
   if(profile)markerResizeObserver.observe(profile);
 }
+
+function currentInstruction(part){
+  return [part?.moment,part?.instruction].map(value=>String(value??'').trim()).filter(Boolean).join(' · ');
+}
+function fitCurrentInstruction(){
+  const el=app.querySelector('.current-instruction');
+  if(!el)return;
+  el.style.fontSize='';
+  const max=parseFloat(getComputedStyle(el).fontSize);
+  if(!el.clientWidth||!el.scrollWidth||!max||el.scrollWidth<=el.clientWidth)return;
+  const minimum=window.innerWidth<=800?13:18;
+  el.style.fontSize=Math.max(minimum,Math.floor(max*el.clientWidth/el.scrollWidth))+'px';
+}
+window.addEventListener('resize',fitCurrentInstruction);
 
 function drawLive(){
   let p=active.p,T=total(p);
@@ -1674,7 +1737,7 @@ function drawLive(){
         <div class="borgBig ${zoneTextClass(p,s.part)}" style="color:${intensityColor(p,s.part)}">${terrainEnabled(p)?escAttr(terrainName(s.part)):intensityShort(p,s.part)}</div>
         ${!terrainEnabled(p)&&intensityRange(p,s.part)?`<div class="intensity-range current-range">${intensityRange(p,s.part)}</div>`:''}
         <div class="count">${fmt(s.left)}</div>
-        <div class="remain">KVAR</div>
+        <div class="current-instruction" title="${escAttr(currentInstruction(s.part))}">${escAttr(currentInstruction(s.part))}</div>
       </div>
       <div class="next">
         <div class="label">NÄSTA</div>
@@ -1692,8 +1755,6 @@ function drawLive(){
       <div class="marker" style="left:${Math.min(100,elapsed/(T||1)*100)}%"></div>
     </div>
 
-    <div class="muted"${terrain?' hidden':''}>${terrain?'':`${s.part.moment}${s.part.instruction?' · '+s.part.instruction:''}`}</div>
-
     <div class="controls">
       <button onclick="prev()">◀ FÖREGÅENDE</button>
       <button class="primary" onclick="toggle()">${running?'Ⅱ PAUS':'▶ START'}</button>
@@ -1701,6 +1762,7 @@ function drawLive(){
       <button onclick="next()">NÄSTA ▶</button>
     </div>
   </div>`,liveView);
+  fitCurrentInstruction();
   calibratePlayerMarker(p,s);
 }
 function toggle(){
@@ -1731,4 +1793,4 @@ function prev(){
 }
 
 homeBtn.onclick=goHome;
-(async()=>{const cb=parseAuthCallback();if(cb){showSetPassword(cb);return}if(auth){try{if(sessionNeedsRefresh())await refreshAuthSession()}catch(e){alert(e.message);login();return}await markOwnProfileActive();await loadProfiles();if(currentProfile&&!currentProfile.is_active){auth=null;currentProfile=null;profiles=[];localStorage.removeItem(AUTH_KEY);alert('Ditt konto är inaktiverat. Kontakta en administratör.');login();return}}await loadRegistries();await loadPasses();checkResume()})();
+(async()=>{const cb=parseAuthCallback();if(cb){showSetPassword(cb);return}if(auth){try{if(sessionNeedsRefresh())await refreshAuthSession()}catch(e){alert(e.message);login();return}await markOwnProfileActive();await loadProfiles();if(currentProfile&&!currentProfile.is_active){auth=null;currentProfile=null;profiles=[];localStorage.removeItem(AUTH_KEY);alert('Ditt konto är inaktiverat. Kontakta en administratör.');login();return}}await loadRegistries();await loadPasses();if(app.querySelector('.cards'))checkResume()})();
